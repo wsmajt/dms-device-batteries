@@ -6,6 +6,7 @@ battery are read directly from UPower by the plugin; this helper adds:
 
   - Razer devices via OpenRazer (openrazer-daemon must be running)
   - USB headsets via HeadsetControl (e.g. Logitech/Astro, SteelSeries, HyperX)
+  - Dark Project Novus Onionite via its 2.4 GHz USB receiver (hidraw)
   - Logitech mice and keyboards on a Unifying/Bolt receiver or over
     Bluetooth via Solaar's library (logitech_receiver), when the kernel does
     not hand their battery to UPower (e.g. on a Bolt receiver)
@@ -48,6 +49,9 @@ ACCESSORIES = ("io.weirdware.BlueFerry.Plugin." + ACCESSORIES_PLUGIN,
 # AirPods only advertise while out of the case or with the lid open; older
 # readings are left out instead of showing a level that may be long gone
 ACCESSORY_MAX_AGE = 600
+NOVUS_RECEIVER = "/dev/input/by-id/usb-CX_DP_Novus_Onionite_Receiver-if01-hidraw"
+# CompX report 0x08, command 0x04 (battery). The full frame sums to 0x55 mod 256.
+NOVUS_BATTERY_REQUEST = b"\x08\x04" + bytes(14) + b"\x49"
 
 
 def razer_hid_drivers():
@@ -57,6 +61,41 @@ def razer_hid_drivers():
         link = os.path.join(dev, "driver")
         drivers.append(os.path.basename(os.readlink(link)) if os.path.islink(link) else "")
     return drivers
+
+
+def novus_onionite_battery():
+    """Query the vendor report on the Novus receiver, not its keyboard interface."""
+    try:
+        fd = os.open(NOVUS_RECEIVER, os.O_RDWR | os.O_NONBLOCK)
+        try:
+            if os.write(fd, NOVUS_BATTERY_REQUEST) != len(NOVUS_BATTERY_REQUEST):
+                return None
+            deadline = time.monotonic() + 0.5
+            while (remaining := deadline - time.monotonic()) > 0:
+                if not select.select([fd], [], [], remaining)[0]:
+                    return None
+                report = os.read(fd, 64)
+                if not report:
+                    return None
+                # Mouse movement and other HID reports share this interface.
+                if (len(report) != len(NOVUS_BATTERY_REQUEST)
+                        or report[:5] != NOVUS_BATTERY_REQUEST[:5]
+                        or sum(report) % 256 != 0x55
+                        or report[6] > 100 or report[7] not in (0, 1)):
+                    continue
+                return {
+                    "name": "Dark Project Novus Onionite",
+                    "icon": "mouse",
+                    "percent": report[6],
+                    "charging": report[7] == 1,
+                    "source": "novus-onionite",
+                }
+        finally:
+            os.close(fd)
+    except OSError:
+        # Receiver missing, unplugged mid-query, or not accessible to this user.
+        return None
+    return None  # The mouse may be asleep or switched off.
 
 
 def blueferry_phone():
@@ -355,6 +394,11 @@ def collect(activate=False):
                 "charging": status == "BATTERY_CHARGING",
                 "source": "headsetcontrol",
             })
+
+    # Dark Project Novus Onionite via the 2.4 GHz receiver
+    novus = novus_onionite_battery()
+    if novus is not None:
+        out.append(novus)
 
     # Logitech (Unifying/Bolt/Bluetooth) via Solaar's library
     out.extend(solaar_devices())

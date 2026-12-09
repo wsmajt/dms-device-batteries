@@ -1,0 +1,2 @@
+# Give the active desktop user access only to the receiver's mouse interface.
+SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ENV{ID_VENDOR_ID}=="3554", ENV{ID_MODEL_ID}=="f5d5", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"

@@ -5,8 +5,9 @@ that shows the battery levels of all your wireless peripherals in one place.
 
 DMS's own battery popout already lists Bluetooth peripherals that UPower knows.
 This plugin adds what UPower cannot see – Razer devices (OpenRazer), USB
-wireless headsets (HeadsetControl), Logitech devices on a Bolt or Unifying
-receiver (Solaar), the iPhone via BlueFerry and AirPods (left, right, case) via the
+wireless headsets (HeadsetControl), the Dark Project Novus Onionite 2.4 GHz mouse,
+Logitech devices on a Bolt or Unifying receiver (Solaar), the iPhone via BlueFerry
+and AirPods (left, right, case) via the
 BlueFerry AirPods plugin – plus a bar pill for the lowest battery and
 a low-battery warning. Other registry plugins cover a single device (one mouse
 model, controllers, ZMK keyboards, a phone). It is meant for external hardware
@@ -34,17 +35,19 @@ only; the laptop battery has its own DMS widget.
 | UPower | phones (iPhone/Android over Bluetooth), Bluetooth mice, keyboards, headphones, controllers | `upower` (already used by DMS) |
 | [OpenRazer](https://openrazer.github.io/) | Razer wireless mice, keyboards, headsets | `openrazer-daemon` running |
 | [HeadsetControl](https://github.com/Sapd/HeadsetControl) | USB wireless headsets (Logitech/Astro, SteelSeries, HyperX, Corsair, …) | `headsetcontrol` ≥ 4.2 for the Astro A50 Gen 5 |
+| USB HID | Dark Project Novus Onionite via its 2.4 GHz receiver (`3554:f5d5`) | [Receiver access](#dark-project-novus-onionite) |
 | [Solaar](https://github.com/pwr-Solaar/Solaar) | Logitech mice and keyboards on a Unifying or Bolt receiver (or over Bluetooth) whose battery the kernel does not hand to UPower, e.g. an MX Master 3S on a Bolt receiver | `solaar` installed (its library and udev rule); the Solaar window does not need to run |
 | [BlueFerry](https://github.com/erikwb/blueferry) | iPhone over Bluetooth (BlueZ does not hand its battery to UPower) | `blueferry` daemon running |
 | [blueferry-plugin-airpods](https://github.com/joshii-h/blueferry-plugin-airpods) | AirPods and Beats: left, right and case (AirPods Max: one level), from their Bluetooth adverts, also when they are paired with the iPhone only | the BlueFerry plugin installed and enabled |
 
-UPower devices update live. OpenRazer, HeadsetControl, Solaar, BlueFerry and the AirPods plugin are read by the
+UPower devices update live. All other sources are read by the
 bundled helper `device-batteries.py`, which keeps running and re-reads at once
 when a device is plugged in or docked (udev, needs `pyudev`), otherwise at the
 configured interval. A plugin daemon runs the helper and the warnings exactly
 once; the bar widgets on all monitors only display the shared result. Every
-source is optional – whatever is not installed is skipped. A sleeping wireless
-mouse (reporting 0 %) is left out until it wakes up. BlueFerry has its own
+source is optional – whatever is not installed is skipped. A sleeping Novus
+mouse does not reply and is left out until it wakes up. A sleeping Razer mouse
+reporting 0 % without charging is also left out. BlueFerry has its own
 low-battery warning for the iPhone; while it is on, this plugin does not warn a
 second time. AirPods levels come in 10 % steps; they are left out once the
 AirPods have been silent for 10 minutes (closed case, out of range). AirPods
@@ -69,13 +72,29 @@ git clone https://github.com/joshii-h/dms-device-batteries deviceBatteries
 Requires DMS 2.0 or newer. Then enable **Device Batteries** in DMS Settings → Plugins and add it to a bar
 section in Settings → DankBar Layout.
 
+### Dark Project Novus Onionite
+
+Install the included udev rule from the repository directory to let the active
+desktop user access the receiver's HID mouse interface without `sudo`:
+
+```sh
+sudo install -m 0644 71-novus-onionite.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules
+```
+
+Unplug and replug the USB receiver, then move the mouse to wake it. Run
+`python3 device-batteries.py` to check the reading. The rule only matches USB ID
+`3554:f5d5`, interface `01`. The plugin sends only the
+[CompX battery query](https://github.com/delosangeles055/m817-pro-helper/blob/HEAD/PROTOCOL.md);
+it does not change mouse settings. Other receivers and wired mode are not covered.
+
 ## Settings
 
 | Setting | Default |
 |---|---|
 | Low battery warning | 20 % |
 | Desktop notification (`dms notify`) | on |
-| Refresh interval for OpenRazer/HeadsetControl/BlueFerry/AirPods (plug-in events update at once) | 1 minute |
+| Refresh interval for helper sources (plug-in events update at once) | 1 minute |
 
 ## Translations
 
